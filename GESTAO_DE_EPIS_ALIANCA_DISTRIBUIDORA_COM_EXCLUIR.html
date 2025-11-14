@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Gestão de Entregas — Controle de EPIs (Offline, com Ficha de Recebimento)</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--green-900:#0b5a19;--green-700:#1d7a1a;--green-500:#55a055;--muted:#5b6b5b}
+*{box-sizing:border-box}
+body{margin:0;background:#f4fdf4;color:var(--green-900);font-family:Inter,Segoe UI,Arial,sans-serif;line-height:1.4}
+.app{max-width:1200px;margin:18px auto;padding:16px}
+header{background:linear-gradient(90deg,var(--green-700),var(--green-500));color:#fff;padding:14px;border-radius:10px;text-align:center}
+header h1{margin:0;font-size:20px}
+.topbar{display:flex;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap;justify-content:space-between}
+.btn{background:var(--green-700);color:#fff;padding:10px 14px;border-radius:8px;border:none;cursor:pointer;font-weight:700}
+.btn.ghost{background:#fff;color:var(--green-700);border:1px solid rgba(255,255,255,.2)}
+.card{background:#fff;padding:14px;border-radius:10px;box-shadow:0 6px 18px rgba(10,20,10,.06);border:1px solid #e7f6ea;margin-top:12px}
+.tabs{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.tab{padding:10px 14px;border-radius:8px;background:#eaf6ea;color:var(--green-700);font-weight:700;cursor:pointer}
+.tab.active{background:linear-gradient(90deg,var(--green-700),var(--green-500));color:#fff}
+.table-scroll{max-height:360px;overflow:auto;margin-top:12px}
+.table{width:100%;border-collapse:collapse;font-size:14px}
+.table th,.table td{padding:8px;border:1px solid #eef7ee;text-align:left}
+.table th{background:#f6fbf6;color:var(--green-700);font-weight:700}
+.small-muted{font-size:12px;color:#7a8f7a}
+.modal-back{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:18px;z-index:60}
+.modal{background:#fff;padding:16px;border-radius:10px;max-width:980px;width:100%;box-shadow:0 8px 30px rgba(0,0,0,.2)}
+.hidden{display:none}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.col{flex:1;min-width:160px}
+.form-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+footer{margin-top:16px;text-align:center;color:var(--green-700);font-weight:700}
+@media(max-width:980px){.row{flex-direction:column}}
+/* Print window stylesheet (landscape) will be injected into the print popup */
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Gestão de Entregas — Controle de EPIs</h1>
+    <div class="small-muted">Sistema local — Dados salvos no navegador (localStorage)</div>
+  </header>
+
+  <div class="topbar">
+    <div class="tabs">
+      <div class="tab active" data-tab="funcionarios">👷 Funcionários</div>
+      <div class="tab" data-tab="epis">🧤 EPIs</div>
+      <div class="tab" data-tab="entregas">📦 Entregas</div>
+      <div class="tab" data-tab="fichas">📄 Ficha de Recebimento</div>
+    </div>
+
+    <div style="display:flex;gap:8px;align-items:center;">
+      <input id="globalSearch" placeholder="Pesquisar (nome, cpf, epi...)" />
+      <button class="btn" id="btnExport">Exportar JSON</button>
+      <button class="btn ghost" id="btnImport">Importar JSON</button>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- FUNCIONÁRIOS -->
+    <div id="tab-funcionarios" class="card tab-content">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div>
+          <h3>Cadastro de Funcionários</h3>
+          <div class="small-muted">Adicione, edite e exclua funcionários.</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <label>Mostrar:</label>
+          <select id="filterStatus"><option value="todos">Todos</option><option value="ativos">Ativos</option><option value="inativos">Inativos</option></select>
+        </div>
+        <div>
+          <button class="btn" id="btnNovoFuncionario">+ Novo Funcionário</button>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table id="tblFuncionarios" class="table">
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>CPF</th>
+              <th>Matrícula</th>
+              <th>Cargo</th>
+              <th>Setor</th>
+              <th class="small-muted">Ações</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- EPIS -->
+    <div id="tab-epis" class="card tab-content hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div>
+          <h3>Cadastro de EPIs</h3>
+          <div class="small-muted">Gerencie os equipamentos — estoque, validade, CA.</div>
+        </div>
+        <div>
+          <button class="btn" id="btnNovoEPI">+ Novo EPI</button>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table id="tblEPIs" class="table">
+          <thead>
+            <tr>
+              <th>EPI</th>
+              <th>CA</th>
+              <th>Validade</th>
+              <th>Quantidade</th>
+              <th class="small-muted">Ações</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ENTREGAS -->
+    <div id="tab-entregas" class="card tab-content hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div>
+          <h3>Registro de Entregas</h3>
+          <div class="small-muted">Registre entrega (assinatura digital removível).</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" id="btnNovaEntrega">+ Nova Entrega</button>
+          <button class="btn" id="btnGerarPDFTodas">📄 Gerar PDF (todas entregas)</button>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table id="tblEntregas" class="table">
+          <thead><tr>
+            <th>Data</th><th>Funcionário</th><th>EPI</th><th>CA</th><th>Validade</th><th>Qtd</th><th>Obs</th><th class="small-muted">Ações</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- FICHAS -->
+    <div id="tab-fichas" class="card tab-content hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div>
+          <h3>Ficha de Recebimento (PDF Paisagem)</h3>
+          <div class="small-muted">Gere a ficha para impressão e assinatura manual.</div>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table id="tblFichas" class="table">
+          <thead>
+            <tr><th>Funcionário</th><th>CPF</th><th>Matrícula</th><th>Cargo</th><th>Setor</th><th class="small-muted">Gerar</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <footer>Gestão de Entregas — Controle de EPIs</footer>
+</div>
+
+<!-- Modal (kept minimal) -->
+<div id="modalBack" class="modal-back"><div class="modal" id="modalContent"></div></div>
+
+<script>
+/* ------------------ Storage keys ------------------ */
+const STORAGE = { FUNC: 'gestao_funcionarios_v4', EPI: 'gestao_epis_v4', ENT: 'gestao_entregas_v4' };
+function read(k){ try{return JSON.parse(localStorage.getItem(k)||'[]')}catch(e){return[]} }
+function write(k,v){ localStorage.setItem(k,JSON.stringify(v||[])); }
+let funcionarios = read(STORAGE.FUNC);
+let epis = read(STORAGE.EPI);
+let entregas = read(STORAGE.ENT);
+
+/* ------------------ helpers ------------------ */
+
+/* ------------- status filter helper (global) ------------- */
+function getFilterStatus(){
+  const el = qs('#filterStatus');
+  return el ? el.value : 'todos';
+}
+
+function qs(s){ return document.querySelector(s); }
+function qsa(s){ return document.querySelectorAll(s); }
+function uid(pref='id'){ return pref + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+function formatBr(d){ if(!d) return ''; const dt=new Date(d); if(isNaN(dt)) return d; return dt.toLocaleDateString('pt-BR'); }
+
+/* ------------------ renderers ------------------ */
+const tblF = qs('#tblFuncionarios tbody');
+const tblE = qs('#tblEPIs tbody');
+const tblEnt = qs('#tblEntregas tbody');
+const tblFichas = qs('#tblFichas tbody');
+
+function renderFuncionarios(){ tblF.innerHTML=''; const filter = getFilterStatus(); funcionarios.forEach(f=>{ if(filter==='ativos' && (f.status||'Ativo')!=='Ativo') return; if(filter==='inativos' && (f.status||'Ativo')!=='Inativo') return; const tr=document.createElement('tr'); tr.innerHTML=`<td>${f.nome}</td><td>${f.cpf||''}</td><td>${f.matricula||''}</td><td>${f.cargo||''}</td><td>${f.setor||''}</td><td>${f.status||'Ativo'}</td><td><button data-action="editar-func" data-id="${f.id}" class="btn">Editar</button> <button data-action="gerar-ficha" data-id="${f.id}" class="btn">PDF</button></td>`; tblF.appendChild(tr); }); }
+function renderEPIs(){ tblE.innerHTML=''; epis.forEach(e=>{ const tr=document.createElement('tr'); tr.innerHTML=`<td>${e.nome}</td><td>${e.ca||''}</td><td>${e.validade?formatBr(e.validade):''}</td><td>${e.quantidade!=null?e.quantidade:''}</td><td><button data-action="editar-epi" data-id="${e.id}" class="btn">Editar</button></td>`; tblE.appendChild(tr); }); }
+function renderEntregas(){ tblEnt.innerHTML=''; entregas.slice().sort((a,b)=>new Date(b.data)-new Date(a.data)).forEach(en=>{ const f=funcionarios.find(x=>x.id===en.funcionarioId); const ep=epis.find(x=>x.id===en.epiId); const tr=document.createElement('tr'); tr.innerHTML=`<td>${formatBr(en.data)}</td><td>${f?f.nome:'—'}</td><td>${ep?ep.nome:'—'}</td><td>${ep?ep.ca||'': ''}</td><td>${ep? (ep.validade?formatBr(ep.validade):'') : ''}</td><td>${en.quantidade}</td><td>${en.obs||''}</td><td><button data-action="editar-entrega" data-id="${en.id}" class="btn">Editar</button> <button data-action="apagar-entrega" data-id="${en.id}" class="btn ghost">Apagar</button></td>`; tblEnt.appendChild(tr); }); }
+function renderFichas(){ tblFichas.innerHTML=''; const filter = getFilterStatus(); funcionarios.forEach(f=>{ if(filter==='ativos' && (f.status||'Ativo')!=='Ativo') return; if(filter==='inativos' && (f.status||'Ativo')!=='Inativo') return; const tr=document.createElement('tr'); tr.innerHTML=`<td>${f.nome}</td><td>${f.cpf||''}</td><td>${f.matricula||''}</td><td>${f.cargo||''}</td><td>${f.setor||''}</td><td>${f.status||'Ativo'}</td><td><button class="btn" data-action="gerar-ficha" data-id="${f.id}">Gerar Ficha PDF</button></td>`; tblFichas.appendChild(tr); }); }
+
+function renderAll(){ renderFuncionarios(); renderEPIs(); renderEntregas(); renderFichas(); }
+renderAll();
+
+qs('#filterStatus') && qs('#filterStatus').addEventListener('change', ()=>{ renderAll(); });
+
+/* ------------------ tabs ------------------ */
+qsa('.tab').forEach(t=>t.addEventListener('click',()=>{ qsa('.tab').forEach(x=>x.classList.remove('active')); t.classList.add('active'); qsa('.tab-content').forEach(tc=>tc.classList.add('hidden')); const id='tab-'+t.dataset.tab; const el=qs('#'+id); if(el) el.classList.remove('hidden'); }));
+
+
+/* ------------------ restored full add/edit modal handlers ------------------ */
+/* utilities to open/close modal with content */
+function openModal(htmlContent){
+  const back = qs('#modalBack');
+  const content = qs('#modalContent');
+  content.innerHTML = htmlContent;
+  back.style.display = 'flex';
+  // attach close handler for cancel/close buttons inside modal if any
+  content.querySelectorAll('[data-close-modal]').forEach(btn=>btn.addEventListener('click', ()=>{ back.style.display='none'; }));
+}
+function closeModal(){
+  qs('#modalBack').style.display = 'none';
+}
+
+/* ---------- Funcionário modal (add/edit) ---------- */
+function showFuncionarioModal(existing){
+  const f = existing || { id: uid('func'), nome:'', cpf:'', matricula:'', cargo:'', setor:'', status:'Ativo', dataAdmissao:'' };
+  const html = `
+    <div>
+      <h3>${existing? 'Editar Funcionário' : 'Novo Funcionário'}</h3>
+      <div class="row">
+        <div class="col"><label>Nome:</label><input id="m_nome" value="${f.nome||''}"/></div>
+        <div class="col"><label>CPF:</label><input id="m_cpf" value="${f.cpf||''}"/></div>
+      </div>
+      <div class="row">
+        <div class="col"><label>Matrícula:</label><input id="m_matricula" value="${f.matricula||''}"/></div>
+        <div class="col"><label>Cargo:</label><input id="m_cargo" value="${f.cargo||''}"/></div>
+      </div>
+      <div class="row">
+        <div class="col"><label>Setor:</label><input id="m_setor" value="${f.setor||''}"/></div>
+        <div class="col"><label>Data de Admissão (AAAA-MM-DD):</label><input id="m_admissao" value="${f.dataAdmissao||''}" /></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div class="col"><label>Status:</label>
+          <select id="m_status">
+            <option ${f.status==='Ativo'?'selected':''}>Ativo</option>
+            <option ${f.status==='Inativo'?'selected':''}>Inativo</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn" id="saveFunc">Salvar</button>
+        <button class="btn ghost" data-close-modal>Cancelar</button>
+      </div>
+    </div>
+  `;
+  openModal(html);
+  qs('#saveFunc').addEventListener('click', ()=>{
+    const nome = qs('#m_nome').value.trim();
+    if(!nome){ alert('Nome obrigatório'); return; }
+    const updated = {
+      id: f.id,
+      nome,
+      cpf: qs('#m_cpf').value.trim(),
+      matricula: qs('#m_matricula').value.trim(),
+      cargo: qs('#m_cargo').value.trim(),
+      setor: qs('#m_setor').value.trim(),
+      status: qs('#m_status').value,
+      dataAdmissao: qs('#m_admissao').value || f.dataAdmissao || ''
+    };
+    // if existing, replace; else push
+    const idx = funcionarios.findIndex(x=>x.id===f.id);
+    if(idx>=0) funcionarios[idx] = updated; else funcionarios.push(updated);
+    write(STORAGE.FUNC, funcionarios);
+    renderAll();
+
+qs('#filterStatus') && qs('#filterStatus').addEventListener('change', ()=>{ renderAll(); });
+    closeModal();
+  });
+}
+
+/* ---------- EPI modal (add/edit) ---------- */
+function showEPIModal(existing){
+  const e = existing || { id: uid('epi'), nome:'', ca:'', validade:'', quantidade:0 };
+  const html = `
+    <div>
+      <h3>${existing? 'Editar EPI' : 'Novo EPI'}</h3>
+      <div class="row">
+        <div class="col"><label>Nome do EPI:</label><input id="m_epi_nome" value="${e.nome||''}"/></div>
+        <div class="col"><label>CA:</label><input id="m_epi_ca" value="${e.ca||''}"/></div>
+      </div>
+      <div class="row">
+        <div class="col"><label>Validade (AAAA-MM-DD):</label><input id="m_epi_validade" value="${e.validade||''}"/></div>
+        <div class="col"><label>Quantidade:</label><input id="m_epi_qtd" type="number" value="${e.quantidade!=null?e.quantidade:0}"/></div>
+      </div>
+      <div class="form-actions">
+        <button class="btn" id="saveEPI">Salvar</button>
+        <button class="btn ghost" data-close-modal>Cancelar</button>
+      </div>
+    </div>
+  `;
+  openModal(html);
+  qs('#saveEPI').addEventListener('click', ()=>{
+    const nome = qs('#m_epi_nome').value.trim();
+    if(!nome){ alert('Nome do EPI obrigatório'); return; }
+    const updated = {
+      id: e.id,
+      nome,
+      ca: qs('#m_epi_ca').value.trim(),
+      validade: qs('#m_epi_validade').value || null,
+      quantidade: parseInt(qs('#m_epi_qtd').value||'0',10) || 0
+    };
+    const idx = epis.findIndex(x=>x.id===e.id);
+    if(idx>=0) epis[idx] = updated; else epis.push(updated);
+    write(STORAGE.EPI, epis);
+    renderAll();
+
+qs('#filterStatus') && qs('#filterStatus').addEventListener('change', ()=>{ renderAll(); });
+    closeModal();
+  });
+}
+
+/* ---------- Entrega modal (add/view) ---------- */
+function showEntregaModal(existing){
+  const ent = existing || { id: uid('ent'), data: new Date().toISOString(), funcionarioId:'', epiId:'', quantidade:1, assinatura:'' };
+  // build selects
+  const funcsOptions = funcionarios.map(f=>`<option value="${f.id}">${f.nome} (${f.matricula||'—'})</option>`).join('');
+  const episOptions = epis.map(e=>`<option value="${e.id}">${e.nome} — Qtd:${e.quantidade!=null?e.quantidade:0}</option>`).join('');
+  const html = `
+    <div>
+      <h3>${existing? 'Visualizar/Editar Entrega' : 'Registrar Nova Entrega'}</h3>
+      <div class="row">
+        <div class="col"><label>Funcionário:</label><select id="m_ent_func">${funcsOptions}</select></div>
+        <div class="col"><label>EPI:</label><select id="m_ent_epi">${episOptions}</select></div>
+      </div>
+      <div class="row">
+        <div class="col"><label>Data:</label><input id="m_ent_data" type="date" value="${ent.data? (new Date(ent.data)).toISOString().slice(0,10) : ''}"/></div>
+        <div class="col"><label>Quantidade:</label><input id="m_ent_qtd" type="number" value="${ent.quantidade||1}"/></div>
+      </div>
+      <div class="row">
+        <div class="col"><label>Assinatura:</label><input id="m_ent_assin" value="${ent.assinatura||''}"/></div>
+      </div>
+      <div class="form-actions">
+        <button class="btn" id="saveEnt">Salvar</button>
+        <button class="btn ghost" data-close-modal>Cancelar</button>
+      </div>
+    </div>
+  `;
+  openModal(html);
+  // preselect when editing
+  if(existing){
+    qs('#m_ent_func').value = ent.funcionarioId;
+    qs('#m_ent_epi').value = ent.epiId;
+    qs('#m_ent_data').value = ent.data? (new Date(ent.data)).toISOString().slice(0,10) : '';
+  }
+  qs('#saveEnt').addEventListener('click', ()=>{
+    const funcId = qs('#m_ent_func').value;
+    const epiId = qs('#m_ent_epi').value;
+    const data = qs('#m_ent_data').value? new Date(qs('#m_ent_data').value).toISOString() : new Date().toISOString();
+    const quantidade = parseInt(qs('#m_ent_qtd').value||'0',10) || 0;
+    if(!funcId || !epiId) { alert('Funcionário e EPI são obrigatórios'); return; }
+    if(quantidade<=0){ alert('Quantidade inválida'); return; }
+    const entrega = { id: ent.id, data, funcionarioId: funcId, epiId, quantidade, assinatura: qs('#m_ent_assin').value||'' };
+    // use registrarEntrega to ensure stock update
+    if(typeof registrarEntrega === 'function'){
+      // if editing existing, remove old entrega effect: if editing, find existing and restore stock first
+      const existIdx = entregas.findIndex(x=>x.id===ent.id);
+      if(existIdx>=0){
+        // restore stock of old record
+        const old = entregas[existIdx];
+        const epOld = epis.find(e=>e.id===old.epiId);
+        if(epOld){
+          epOld.quantidade = (epOld.quantidade||0) + old.quantidade;
+        }
+        // remove old from entregas before adding new
+        entregas.splice(existIdx,1);
+      }
+      registrarEntrega(entrega);
+    } else {
+      // fallback
+      entregas.push(entrega);
+      const ep = epis.find(e=>e.id===entrega.epiId);
+      if(ep){ ep.quantidade = Math.max(0, (ep.quantidade||0) - entrega.quantidade); write(STORAGE.EPI, epis); }
+      write(STORAGE.ENT, entregas);
+      renderAll();
+
+qs('#filterStatus') && qs('#filterStatus').addEventListener('change', ()=>{ renderAll(); });
+    }
+    closeModal();
+  });
+}
+
+/* ---------- Wire buttons and delegated actions ---------- */
+qs('#btnNovoFuncionario').addEventListener('click', ()=> showFuncionarioModal());
+qs('#btnNovoEPI').addEventListener('click', ()=> showEPIModal());
+qs('#btnNovaEntrega').addEventListener('click', ()=> showEntregaModal());
+
+// delegated click handler for edit/view buttons already present in table rows
+document.addEventListener('click', (ev)=>{
+  const btn = ev.target.closest('[data-action]'); if(!btn) return;
+  const action = btn.dataset.action; const id = btn.dataset.id;
+  if(action === 'gerar-ficha'){ gerarFichaPrint(id); }
+  if(action === 'editar-func'){ const f = funcionarios.find(x=>x.id===id); if(f) showFuncionarioModal(f); }
+  if(action === 'editar-epi'){ const e = epis.find(x=>x.id===id); if(e) showEPIModal(e); }
+  if(action === 'editar-entrega'){ const en = entregas.find(x=>x.id===id); if(en) showEntregaModal(en); }
+  /* --- INÍCIO DA FUNÇÃO DE EXCLUSÃO DE ENTREGA --- */
+if(action === 'apagar-entrega'){ if(!confirm('Tem certeza que deseja apagar esta entrega?')) return; const idx = entregas.findIndex(x=>x.id===id); if(idx>=0){ entregas.splice(idx,1); write(STORAGE.ENT, entregas); renderAll(); }
+/* --- FIM DA FUNÇÃO DE EXCLUSÃO DE ENTREGA --- */ }
+});
+
+/* close modal when clicking outside content */
+qs('#modalBack').addEventListener('click', (ev)=>{
+  if(ev.target === qs('#modalBack')) closeModal();
+});
+/* ------------------ end restored handlers ------------------ */
+
+document.addEventListener('click', (ev)=>{
+  const btn = ev.target.closest('[data-action]'); if(!btn) return; const action = btn.dataset.action; const id = btn.dataset.id;
+  if(action === 'gerar-ficha'){ gerarFichaPrint(id); }
+});
+
+/* ------------------ Offline PDF via print popup (no jsPDF required) ------------------ */
+function gerarFichaPrint(funcId){
+  const f = funcionarios.find(x=>x.id===funcId);
+  if(!f) return alert('Funcionário não encontrado');
+  const suasEnt = entregas.filter(e=>e.funcionarioId===funcId).sort((a,b)=>new Date(a.data)-new Date(b.data));
+
+  // build html content for print
+  const css = `
+    @media print { @page { size: A4 landscape; margin: 20mm } }
+    body { font-family: Arial, Helvetica, sans-serif; color:#0b5a19; }
+    .header{display:flex;align-items:center;justify-content:space-between}
+    .logo{height:60px}
+    h1{text-align:center;color:#0b5a19}
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{border:1px solid #ccc;padding:6px;font-size:12px}
+    th{background:#e8f5e9;color:#0b5a19}
+    .declar{text-align:left;margin-top:12px;white-space:pre-wrap;font-size:11px}
+    .sigs{display:flex;gap:20px;margin-top:30px}
+    .sig{flex:1;text-align:center}
+    .sig-line{border-top:1px solid #000;margin:0 20px;height:1px}
+  `;
+
+  const rows = suasEnt.map(en=>{
+    const ep = epis.find(x=>x.id===en.epiId) || {};
+    return `<tr><td>${formatBr(en.data)}</td><td>${ep.nome||''}</td><td>${ep.ca||''}</td><td>${ep.validade?formatBr(ep.validade):''}</td><td>${en.quantidade||''}</td><td>${en.obs||''}</td></tr>`;
+  }).join('') || '<tr><td>____/____/____</td><td></td><td></td><td></td><td></td><td></td></tr>';
+
+  const declaracao = `Eu, Sr.(a) _____________________________________________, declaro para todos os efeitos legais haver recebido gratuitamente, após orientação de uso e aplicação em treinamento realizado pelo SESMT - Serviço Especializado em Segurança e Medicina do Trabalho da Distribuidora, o(s) Equipamento(s) de Proteção Individual designado(s) EPI’s e Uniforme(s) acima descrito(s), o(s) qual(is) obrigo-me a usá-lo(s) sistematicamente em meu trabalho, mediante ainda os termos seguintes:\n\n1 - O EPI será utilizado unicamente para a finalidade a que se destina, e qualquer alteração que o torne parcial ou totalmente danificado será por mim comunicada à empresa;\n2 - Estou ciente e de pleno acordo que a falta do uso por mim dos EPI’s fornecidos pela empresa constitui ato faltoso sujeito às sanções disciplinares previstas em Lei pertinente ao assunto no regulamento interno e normas de segurança da empresa;\n3 - Responsabilizo-me integralmente pela guarda e conservação do(s) EPI(s) que me foi(ram) fornecido(s);\n4 - Autorizo expressamente a empresa a proceder desconto de meus vencimentos do(s) EPI(s) que por ventura for(em): a) danificados propositalmente; b) extraviados; c) não devolvidos à empresa para substituição; d) não devolvidos à empresa por ocasião de eventual desligamento.\n\nTambém declaro para os devidos fins de direito, assumir, pelo presente, as seguintes obrigações em relação ao(s) uniforme(s) relacionado(s) neste formulário e por mim recebido(s), conforme minha assinatura na linha correspondente.\n\n1 - É obrigatório o uso dos uniformes nas dependências da empresa;\n2 - Trocá-los no mínimo uma vez por semana por outro devidamente limpo, sobre minha responsabilidade;\n3 - Usá-lo(s) exclusivamente quando a serviço da empresa;\n4 - Zelar pela sua conservação;\n5 - Substituir por outro, contra pagamento de seu valor, descontando em folha de pagamento o(s) uniforme(s) estragado(s) e/ou extraviado(s) por minha culpa;\n6 - O não cumprimento das determinações acima acarretará nas punições previstas em Lei.`;
+
+  const html = `
+    <html>
+      <head>
+        <meta charset="utf-8">
+        <title>Ficha de Recebimento - ${f.nome}</title>
+        <style>${css}</style>
+      </head>
+      <body>
+        <div class="header">
+          <div><img src="logo.png" class="logo" onerror="this.style.display='none'"/></div>
+          <div style="flex:1"><h1>FICHA DE RECEBIMENTO DE EPI</h1></div>
+          <div style="width:120px"></div>
+        </div>
+
+        <div style="margin-top:6px">
+          <strong>Funcionário:</strong> ${f.nome} &nbsp;&nbsp; <strong>CPF:</strong> ${f.cpf||'—'} &nbsp;&nbsp; <strong>Matrícula:</strong> ${f.matricula||'—'}<br>
+          <strong>Cargo/Função:</strong> ${f.cargo||'—'} &nbsp;&nbsp; <strong>Setor:</strong> ${f.setor||'—'} &nbsp;&nbsp; <strong>Data de Admissão:</strong> ${f.dataAdmissao?formatBr(f.dataAdmissao):'—'}
+        </div>
+
+        <table>
+          <thead><tr><th>Data</th><th>EPI</th><th>CA</th><th>Validade</th><th>Quantidade</th><th>Assinatura</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+
+        <div class="declar">${declaracao.replace(/\n/g,'<br>')}</div>
+
+        <div class="sigs">
+          <div class="sig"><div class="sig-line"></div><div>Assinatura do Funcionário</div></div>
+          <div class="sig"><div class="sig-line"></div><div>Assinatura do Responsável</div></div>
+          <div class="sig"><div class="sig-line"></div><div>Assinatura do RH</div></div>
+        </div>
+      </body>
+    </html>
+  `;
+
+  // open print window (offline) and trigger print
+  const win = window.open('', '_blank');
+  if(!win) return alert('Bloqueador de popups pode estar impedindo a abertura da janela de impressão. Permita popups e tente novamente.');
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  // wait a short time for images/styles to load then print
+  win.focus();
+  setTimeout(()=>{ win.print(); /* don't close automatically so user can save */ }, 500);
+}
+
+/* ------------------ quick export/import for completeness ------------------ */
+qs('#btnExport').addEventListener('click', ()=>{ const payload={funcionarios,epis,entregas,exportedAt:new Date().toISOString()}; const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='gestao_epi_export.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);});
+qs('#btnImport').addEventListener('click', ()=>{ const input=document.createElement('input'); input.type='file'; input.accept='.json'; input.onchange=(e)=>{ const f=e.target.files[0]; const fr=new FileReader(); fr.onload=()=>{ try{ const data=JSON.parse(fr.result); if(!confirm('Substituir dados atuais?')) return; funcionarios=data.funcionarios||[]; epis=data.epis||[]; entregas=data.entregas||[]; write(STORAGE.FUNC,funcionarios); write(STORAGE.EPI,epis); write(STORAGE.ENT,entregas); renderAll();
+
+qs('#filterStatus') && qs('#filterStatus').addEventListener('change', ()=>{ renderAll(); }); alert('Importado'); }catch(err){ alert('Arquivo inválido'); } }; fr.readAsText(f); }; input.click(); });
+
+/* ------------------ search filter ------------------ */
+qs('#globalSearch').addEventListener('input', (e)=>{ const q=e.target.value.toLowerCase(); [tblF,tblE,tblEnt, tblFichas].forEach(tbody=>{ if(!tbody) return; tbody.querySelectorAll('tr').forEach(tr=> tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none'); }); });
+
+</script>
+</body>
+</html>
